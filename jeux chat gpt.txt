@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Jeu plateformes 20 niveaux</title>
+  <style>
+    body { margin:0; overflow:hidden; font-family:sans-serif; background:#000; color:white; }
+    canvas { display:block; }
+    #deathCounter, #scoreCounter, #levelCounter {
+      position:absolute; top:10px; font-size:20px; color:white; padding:5px;
+    }
+    #deathCounter { left:10px; }
+    #scoreCounter { left:150px; }
+    #levelCounter { left:300px; }
+  </style>
+</head>
+<body>
+<div id="deathCounter">Morts : 0</div>
+<div id="scoreCounter">Score : 0</div>
+<div id="levelCounter">Niveau : 1</div>
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = 800; canvas.height = 400;
+
+// Joueur
+let player = {x:50, y:300, width:30, height:30, dx:0, dy:0, skin:'red'};
+let gravity = 0.5;
+let deaths = 0, score = 0, level = 1;
+
+// 20 niveaux avec plateformes différentes et portail blanc
+const levels = [];
+for(let i=0;i<20;i++){
+  let plat = [];
+  let obs = [];
+  for(let j=0;j<4+j;j++){
+    plat.push({x: j*150, y: 350 - j*20, width: 120 + (j%2)*30});
+    if(j%2===0) obs.push({x:j*150+50, y:350 - j*20 -20, width:20, height:20});
+  }
+  levels.push({
+    background:`hsl(${i*18},50%,10%)`,
+    platformColor:`hsl(${i*18},80%,40%)`,
+    platforms:plat,
+    obstacles:obs,
+    portal:{x:650, y:150, width:20, height:100}
+  });
+}
+
+let currentLevel = JSON.parse(JSON.stringify(levels[0]));
+let platforms = currentLevel.platforms.map(p=>({...p,height:20}));
+let obstacles = JSON.parse(JSON.stringify(currentLevel.obstacles));
+let portal = currentLevel.portal;
+
+// Particules autour du portail
+let particles = [];
+function createParticles(){
+  particles = [];
+  for(let i=0;i<50;i++){
+    let angle = Math.random()*Math.PI*2;
+    let radius = portal.width/2 + Math.random()*30;
+    particles.push({angle, radius, speed:0.05+Math.random()*0.05, size:2+Math.random()*2, color:`hsl(${Math.random()*360},100%,50%)`});
+  }
+}
+
+// Dessiner portail + particules
+function drawPortal(){
+  ctx.fillStyle="white";
+  ctx.fillRect(portal.x, portal.y, portal.width, portal.height);
+  particles.forEach(p=>{
+    p.angle += p.speed;
+    let px = portal.x + portal.width/2 + Math.cos(p.angle)*p.radius;
+    let py = portal.y + portal.height/2 + Math.sin(p.angle)*p.radius;
+    ctx.beginPath();
+    ctx.fillStyle = p.color;
+    ctx.arc(px, py, p.size, 0, Math.PI*2);
+    ctx.fill();
+  });
+}
+
+// Dessins
+function drawBackground(){ ctx.fillStyle=currentLevel.background; ctx.fillRect(0,0,canvas.width,canvas.height);}
+function drawPlayer(){ ctx.fillStyle=player.skin; ctx.fillRect(player.x,player.y,player.width,player.height);}
+function drawPlatforms(){ ctx.fillStyle=currentLevel.platformColor; platforms.forEach(p=>ctx.fillRect(p.x,p.y,p.width,p.height));}
+function drawObstacles(){ ctx.fillStyle="darkred"; obstacles.forEach(o=>ctx.fillRect(o.x,o.y,o.width,o.height));}
+function resetPlayer(){ player.x=50; player.y=300; player.dx=0; player.dy=0; deaths++; document.getElementById('deathCounter').innerText="Morts : "+deaths; }
+
+// Passage niveau
+function nextLevel(){
+  level++;
+  if(level-1 < levels.length){
+    currentLevel = JSON.parse(JSON.stringify(levels[level-1]));
+    platforms = currentLevel.platforms.map(p=>({...p,height:20}));
+    obstacles = JSON.parse(JSON.stringify(currentLevel.obstacles));
+    portal = currentLevel.portal;
+    createParticles();
+    player.x=50; player.y=300; player.dx=0; player.dy=0;
+    document.getElementById('levelCounter').innerText="Niveau : "+level;
+  } else {
+    alert("Bravo ! Tu as fini tous les niveaux !");
+    location.reload();
+  }
+}
+
+// Vérifier passage portail
+function checkPortal(){
+  if(player.x+player.width>portal.x && player.x<portal.x+portal.width && player.y+player.height>portal.y && player.y<portal.y+portal.height){
+    nextLevel();
+  }
+}
+
+// Boucle principale
+function update(){
+  drawBackground();
+  drawPortal();
+  player.dy += gravity;
+  player.y += player.dy;
+  player.x += player.dx;
+
+  // Collision plateformes
+  platforms.forEach(p=>{
+    if(player.x<p.x+p.width && player.x+player.width>p.x && player.y+player.height>p.y && player.y+player.height<p.y+p.height+player.dy){
+      player.y=p.y-player.height;
+      player.dy=0;
+    }
+  });
+
+  // Collision obstacles
+  let hitObstacle = obstacles.some(o=>player.x<o.x+o.width && player.x+player.width>o.x && player.y<o.y+o.height && player.y+player.height>o.y);
+  if(hitObstacle || player.y>canvas.height) resetPlayer();
+
+  checkPortal();
+  drawPlatforms();
+  drawObstacles();
+  drawPlayer();
+  requestAnimationFrame(update);
+}
+
+// Contrôles
+document.addEventListener('keydown',e=>{
+  if(e.key==="a"||e.key==="A") player.dx=-5;
+  if(e.key==="d"||e.key==="D") player.dx=5;
+  if(e.key===" "&& player.dy===0) player.dy=-10;
+});
+document.addEventListener('keyup',e=>{
+  if(e.key==="a"||e.key==="A"||e.key==="d"||e.key==="D") player.dx=0;
+});
+
+createParticles();
+update();
+</script>
+</body>
+</html>
